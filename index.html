@@ -516,7 +516,10 @@ h2{font-size:clamp(30px,5.5vw,52px)!important}
 </div>
 <script>
 // Адреса сервісу форм (Formspree тощо). Поки порожня, форма показує готовий текст для копіювання.
-var FORM = { endpoint: "https://formspree.io/f/mbgyyaya" };
+// Вставте сюди адресу форми. Приклади:
+//   Formspree:  endpoint: "https://formspree.io/f/xxxxxxxx"
+//   Web3Forms:  endpoint: "https://api.web3forms.com/submit", accessKey: "ваш-ключ"
+var FORM = { endpoint: "", accessKey: "" };
 (function () {
   var form = document.getElementById("brief");
   var out = document.getElementById("out");
@@ -542,17 +545,34 @@ var FORM = { endpoint: "https://formspree.io/f/mbgyyaya" };
       document.getElementById("f-contact").focus();
       return;
     }
-    if (!FORM.endpoint) { showFallback(); return; }
+    var url = (FORM.endpoint || "").trim();
+    if (url && !/^https?:\/\//i.test(url)) {
+      url = /^[a-z0-9]+$/i.test(url) ? "https://formspree.io/f/" + url : "https://" + url.replace(/^\/+/, "");
+    }
+    if (!url) { showFallback(); return; }
     send.disabled = true; send.textContent = "Надсилаємо…";
     var data = new FormData(form);
     data.append("_subject", "Нова заявка з сайту SMM Content Studio");
-    fetch(FORM.endpoint, { method: "POST", body: data, headers: { "Accept": "application/json" } })
+    data.append("subject", "Нова заявка з сайту SMM Content Studio");
+    if (FORM.accessKey) data.append("access_key", FORM.accessKey);
+    fetch(url, { method: "POST", body: data, headers: { "Accept": "application/json" } })
       .then(function (r) {
-        if (!r.ok) throw new Error("status " + r.status);
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || j.success === false || j.ok === false) {
+            var msg = (j && (j.message || (j.errors && j.errors[0] && j.errors[0].message) || j.error)) || ("код " + r.status);
+            throw new Error(msg);
+          }
+        });
+      })
+      .then(function () {
         form.reset(); out.style.display = "none";
         status.textContent = "Дякуємо! Заявку отримано, ми зв’яжемося з вами.";
       })
-      .catch(function () { status.textContent = "Не вдалося надіслати заявку."; showFallback(); })
+      .catch(function (err) {
+        if (window.console) console.error("Form error:", err);
+        status.textContent = "Не вдалося надіслати заявку (" + (err && err.message ? err.message : "помилка мережі") + "). Скопіюйте текст нижче й надішліть у Telegram.";
+        showFallback();
+      })
       .then(function () { send.disabled = false; send.textContent = "Надіслати заявку"; });
   });
   document.getElementById("copy").addEventListener("click", function () {
